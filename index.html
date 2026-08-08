@@ -99,10 +99,13 @@
     </div>
 
     <h3 style="margin-top:16px">2. Umfrage(n) durchführen</h3>
-    <div style="margin-bottom:8px">
-        <button id="startScanBtn">Scan starten</button>
-        <button id="stopScanBtn" disabled>Scan stoppen</button>
-    </div>
+<div style="margin-bottom:8px">
+    <label for="cameraSelect">Kamera:</label>
+    <select id="cameraSelect"><option value="">Standard (Rückkamera)</option></select>
+    <button id="startScanBtn">Scan starten</button>
+    <button id="stopScanBtn" disabled>Scan stoppen</button>
+</div>
+
     <div style="margin-bottom:8px">
         <label for="correctAnswerSelect">Richtige Antwort dieser Runde:</label>
         <select id="correctAnswerSelect">
@@ -397,21 +400,59 @@ function printBigMarkers(){
 }
 
 /* ================= Kamera & Scan ================= */
+const cameraSelect = document.getElementById('cameraSelect');
+let currentStream = null;
+
+cameraSelect.addEventListener('change', () => {
+    if(streaming){ stopCamera(); startCamera(); }
+});
+
+async function populateCameraList(){
+    try{
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter(d => d.kind === 'videoinput');
+        const previous = cameraSelect.value;
+        cameraSelect.innerHTML = '<option value="">Standard (Rückkamera)</option>';
+        cams.forEach((cam, idx) => {
+            const opt = document.createElement('option');
+            opt.value = cam.deviceId;
+            opt.textContent = cam.label || `Kamera ${idx+1}`;
+            cameraSelect.appendChild(opt);
+        });
+        if(previous && cams.some(c => c.deviceId === previous)) cameraSelect.value = previous;
+    }catch(e){ console.error(e); }
+}
+
+function buildVideoConstraints(){
+    const chosenId = cameraSelect.value;
+    if(chosenId) return { deviceId: { exact: chosenId } };
+    return { facingMode: { ideal: 'environment' } };
+}
+
+function handleStreamSuccess(stream){
+    currentStream = stream;
+    video.srcObject = stream;
+    video.play();
+    streaming = true;
+    startScanBtn.disabled = true;
+    stopScanBtn.disabled = false;
+    setStatus('Scan läuft – Marker in die Kamera halten …');
+    populateCameraList();
+    tick();
+}
+
 function startCamera(){
     if(!roundActive){ alert('Bitte zuerst Marker erzeugen.'); return; }
-    navigator.mediaDevices.getUserMedia({ video:true, audio:false })
-        .then(stream => {
-            video.srcObject = stream;
-            video.play();
-            streaming = true;
-            startScanBtn.disabled = true;
-            stopScanBtn.disabled = false;
-            setStatus('Scan läuft – Marker in die Kamera halten …');
-            tick();
-        })
+    navigator.mediaDevices.getUserMedia({ video: buildVideoConstraints(), audio:false })
+        .then(handleStreamSuccess)
         .catch(err => {
-            console.error(err);
-            setStatus('Kamera-Fehler. Läuft die Seite über https:// oder http://localhost?', true);
+            console.warn('Bevorzugte Kamera nicht verfügbar, versuche Standardkamera.', err);
+            navigator.mediaDevices.getUserMedia({ video:true, audio:false })
+                .then(handleStreamSuccess)
+                .catch(err2 => {
+                    console.error(err2);
+                    setStatus('Kamera-Fehler. Läuft die Seite über https:// oder http://localhost?', true);
+                });
         });
 }
 
@@ -421,6 +462,7 @@ function stopCamera(){
     const stream = video.srcObject;
     if(stream) stream.getTracks().forEach(t => t.stop());
     video.srcObject = null;
+    currentStream = null;
     overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
     startScanBtn.disabled = false;
     stopScanBtn.disabled = true;
