@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>Umfrage und Quiz - Tool</title>
+
+<script src="cv.js"></script>
+<script src="aruco.js"></script>
+<script src="chart.umd.min.js"></script>
+
+<style>
+    :root{ --turquoise-dark:#0f8b8d; --turquoise:#17a2b8; --bg:#eaf9f9; --card:#fff; --gold:#e6b800; }
+    *{box-sizing:border-box}
+    body{font-family:Arial,Helvetica,sans-serif;margin:20px;background:linear-gradient(180deg,var(--bg),#fff);color:#234}
+    h2{color:var(--turquoise-dark);margin:0}
+    h3{color:var(--turquoise-dark);margin:0 0 8px}
+    .card{background:var(--card);padding:14px 18px;border-radius:10px;box-shadow:0 6px 18px rgba(15,139,141,0.08);margin-bottom:16px}
+    button{background:var(--turquoise);color:#fff;border:none;padding:9px 14px;border-radius:8px;cursor:pointer;margin:3px 6px 3px 0;font-size:0.95em}
+    button:hover:not(:disabled){background:var(--turquoise-dark)}
+    button:disabled{background:#b7c4c6;cursor:not-allowed}
+    button.secondary{background:#fff;color:var(--turquoise-dark);border:1px solid var(--turquoise)}
+    button.secondary:hover:not(:disabled){background:#e6fbfb}
+    button.danger{background:#e07a5f}
+    button.danger:hover:not(:disabled){background:#c65f47}
+    input[type=number],select{padding:6px;border-radius:6px;border:1px solid #b2ebf2;font-size:0.95em}
+    input[type=number]{width:70px}
+    select{width:auto}
+    label{margin-right:4px}
+
+    /* Header */
+    .header-bar{position:relative;display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
+    .header-text{flex:1}
+    .subtitle{font-size:0.78em;color:#04444a;font-weight:normal;margin-top:2px}
+    .icon-btn{background:#fff;color:var(--turquoise-dark);border:1px solid var(--turquoise);border-radius:8px;width:42px;height:42px;font-size:1.4em;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+    .icon-btn:hover{background:#e6fbfb}
+
+    /* Layout: Live-Scan links, Diagramm rechts */
+    .row { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
+    .col { flex:1 1 300px; min-width:260px; }
+    #videoWrapper{position:relative;width:640px;height:480px;border-radius:10px;overflow:hidden;max-width:100%}
+    #video,#overlay{position:absolute;left:0;top:0;width:100%;height:100%}
+    #chartContainer{width:420px;max-width:100%}
+
+    /* Vorschau-Marker am Ende der Seite */
+    #markers{display:none}
+    #markers.preview-visible{display:block}
+    .student-block{border:1px solid #b2ebf2;border-radius:8px;padding:8px;margin-bottom:8px;background:#fbfffe}
+    .marker-wrap{display:inline-block;margin:6px;text-align:center;vertical-align:top}
+    .marker-wrap svg{width:130px;height:130px}
+    .marker-label{margin-top:4px;color:var(--turquoise-dark)}
+    .marker-label .label-small{font-size:0.75em;font-weight:normal}
+    .marker-label .label-strong{font-size:1.1em;font-weight:bold}
+
+    #roundList .round-item{padding:6px 10px;border-radius:8px;border:1px solid #b2ebf2;margin-bottom:6px;background:#fbfffe}
+    #roundList .round-item.current{border-color:var(--turquoise);background:#e6fbfc}
+    .small{font-size:0.9em;color:#567}
+
+    #leaderboard{margin-top:8px}
+    .lb-row{display:flex;justify-content:space-between;padding:6px 10px;border-radius:8px;margin-bottom:4px;background:#fbfffe;border:1px solid #b2ebf2}
+    .lb-row.leader{background:#fff7e0;border-color:var(--gold);font-weight:bold}
+    .lb-points{color:var(--turquoise-dark)}
+
+    /* Konfetti-Prozent-Banner */
+    #confettiBanner{
+        position:fixed; top:6%; left:50%; transform:translate(-50%,-20px);
+        background:#fff; color:var(--turquoise-dark);
+        border:2px solid var(--gold); border-radius:16px;
+        padding:14px 28px; font-size:1.8em; font-weight:bold;
+        box-shadow:0 10px 30px rgba(0,0,0,0.18);
+        z-index:100000; opacity:0; pointer-events:none;
+        transition:opacity 0.4s ease, transform 0.4s ease;
+        text-align:center; white-space:nowrap;
+    }
+    #confettiBanner.show{ opacity:1; transform:translate(-50%,0); }
+</style>
+</head>
+<body>
+
+<div class="header-bar">
+    <div class="header-text">
+        <h2 id="printTitle">Umfrage und Quiz - Tool</h2>
+        <div class="subtitle" style="margin-left: 3cm;">... von DR mit freundlicher Unterstützung von KR und KI</div>
+    </div>
+    <button id="fullscreenBtn" class="icon-btn" title="Vollbild an/aus" aria-label="Vollbild an/aus">⛶</button>
+</div>
+
+<div id="confettiBanner"></div>
+
+<div id="status" class="small">Initialisiere …</div>
+
+<div id="controls" class="card">
+    <h3>1. Gruppe einrichten (einmalig)</h3>
+    <label>Anzahl Schüler*innen: <input type="number" id="studentCount" min="1" value="24"></label>
+    <div style="margin-top:8px">
+        <button id="generateBtn">Marker erzeugen</button>
+        <button id="printBtn" class="secondary">Drucken (A4 pro Schüler)</button>
+        <button id="printBigBtn" class="secondary">Großer Marker (A4 pro Seite)</button>
+        <button id="togglePreviewBtn" class="secondary">Vorschau am Ende der Seite</button>
+    </div>
+
+    <h3 style="margin-top:16px">2. Umfrage(n) durchführen</h3>
+    <div style="margin-bottom:8px">
+        <button id="startScanBtn">Scan starten</button>
+        <button id="stopScanBtn" disabled>Scan stoppen</button>
+    </div>
+    <div style="margin-bottom:8px">
+        <label for="correctAnswerSelect">Richtige Antwort dieser Runde:</label>
+        <select id="correctAnswerSelect">
+            <option value="">– (nicht werten)</option>
+            <option value="A">A</option>
+            <option value="B">B</option>
+            <option value="C">C</option>
+            <option value="D">D</option>
+        </select>
+        <button id="finishRoundBtn" disabled>Runde beenden</button>
+    </div>
+    <div id="scanInfo" class="small" style="margin-top:6px">Bitte zuerst Marker erzeugen.</div>
+</div>
+
+<div class="row">
+    <div class="col card">
+        <h3>Live-Scan</h3>
+        <div id="videoWrapper">
+            <video id="video" autoplay muted playsinline></video>
+            <canvas id="overlay" width="640" height="480"></canvas>
+        </div>
+        <canvas id="workCanvas" width="640" height="480" style="display:none"></canvas>
+    </div>
+
+    <div class="col card" id="chartArea">
+        <h3>Ergebnis (aktuelle Runde)</h3>
+        <div id="chartContainer"><canvas id="resultChart"></canvas></div>
+        <div id="chartNote" class="small" style="margin-top:8px"></div>
+    </div>
+</div>
+
+<div class="card">
+    <h3>Verlauf aller Runden</h3>
+    <div id="roundList" class="small">Noch keine Umfrage durchgeführt.</div>
+</div>
+
+<div class="card">
+    <h3>🏆 Punktestand</h3>
+    <div id="leaderboard" class="small">Noch keine Punkte vergeben.</div>
+</div>
+
+<div class="card" id="bottomControls">
+    <h3>3. Neuer Tag / neue Gruppe</h3>
+    <div>
+        <button id="resetGroupBtn" class="danger">Gruppe komplett zurücksetzen</button>
+        <button id="exportCsvBtn" class="secondary">CSV-Export (alle Runden + Punkte)</button>
+    </div>
+</div>
+
+<div id="markers"></div>
+
+<script>
+/* ================= Status ================= */
+function setStatus(msg, error=false){
+    const el = document.getElementById('status');
+    el.textContent = msg;
+    el.style.color = error ? '#c0392b' : '';
+}
+
+/* ================= Konfiguration & Zustand ================= */
+const OPTIONS = ['A','B','C','D'];
+let dictionary=null, detector=null;
+let groupSize = 0;
+let history = [];
+let current = {};
+let studentPoints = {};
+let roundActive = false;
+let streaming = false;
+let rafId = null;
+let chart = null;
+let lastUIUpdate = 0;
+let displayedTotals = { A:0, B:0, C:0, D:0 };
+let displayedLabel = 'Noch keine Runde';
+let displayedCorrect = '';
+let awaitingFirstVoteOfNewRound = false;
+
+/* ================= Init AR-Bibliothek ================= */
+try{
+    dictionary = new AR.Dictionary('ARUCO');
+    detector = new AR.Detector({ dictionaryName:'ARUCO' });
+    setStatus('Bereit.');
+}catch(e){
+    console.error(e);
+    setStatus('Bibliotheken konnten nicht initialisiert werden – siehe Konsole.', true);
+}
+
+/* ================= DOM-Referenzen & Events ================= */
+const video = document.getElementById('video');
+const overlay = document.getElementById('overlay');
+const overlayCtx = overlay.getContext('2d');
+const workCanvas = document.getElementById('workCanvas');
+const workCtx = workCanvas.getContext('2d');
+
+const generateBtn = document.getElementById('generateBtn');
+const printBtn = document.getElementById('printBtn');
+const printBigBtn = document.getElementById('printBigBtn');
+const togglePreviewBtn = document.getElementById('togglePreviewBtn');
+const startScanBtn = document.getElementById('startScanBtn');
+const stopScanBtn = document.getElementById('stopScanBtn');
+const finishRoundBtn = document.getElementById('finishRoundBtn');
+const resetGroupBtn = document.getElementById('resetGroupBtn');
+const exportCsvBtn = document.getElementById('exportCsvBtn');
+const correctAnswerSelect = document.getElementById('correctAnswerSelect');
+const fullscreenBtn = document.getElementById('fullscreenBtn');
+
+generateBtn.addEventListener('click', generateMarkers);
+printBtn.addEventListener('click', printStandardA4);
+printBigBtn.addEventListener('click', printBigMarkers);
+togglePreviewBtn.addEventListener('click', togglePreview);
+startScanBtn.addEventListener('click', startCamera);
+stopScanBtn.addEventListener('click', stopCamera);
+finishRoundBtn.addEventListener('click', finishRound);
+resetGroupBtn.addEventListener('click', resetGroup);
+exportCsvBtn.addEventListener('click', exportCsv);
+fullscreenBtn.addEventListener('click', toggleFullscreen);
+
+/* ================= Vollbild ================= */
+function toggleFullscreen(){
+    if(!document.fullscreenElement){
+        document.documentElement.requestFullscreen().catch(err => console.error(err));
+    }else{
+        document.exitFullscreen();
+    }
+}
+document.addEventListener('fullscreenchange', () => {
+    fullscreenBtn.title = document.fullscreenElement ? 'Vollbild verlassen' : 'Vollbild an/aus';
+});
+
+/* ================= Marker erzeugen (für Vorschau am Seitenende) ================= */
+function markerIdFor(studentId, optionIndex){ return studentId*10 + optionIndex; }
+function buildLabelHTML(studentId, opt, id){
+    return `<span class="label-small">S${studentId} – </span>`+
+           `<span class="label-strong">Antwort ${opt}</span>`+
+           `<span class="label-small"> - (ID ${id})</span>`;
+}
+
+function generateMarkers(){
+    const count = parseInt(document.getElementById('studentCount').value, 10) || 0;
+    if(count <= 0){ alert('Bitte eine gültige Anzahl Schüler*innen angeben.'); return; }
+
+    groupSize = count;
+    history = [];
+    current = {};
+    studentPoints = {};
+    for(let s=1; s<=count; s++){
+        current[s] = { answer:null, participated:false };
+        studentPoints[s] = 0;
+    }
+
+    const container = document.getElementById('markers');
+    container.innerHTML = '';
+    for(let s=1; s<=count; s++){
+        const block = document.createElement('div');
+        block.className = 'student-block';
+        block.innerHTML = `<h3>Schüler/in ${s}</h3>`;
+        OPTIONS.forEach((opt, idx) => {
+            const id = markerIdFor(s, idx);
+            const svg = dictionary.generateSVG(id);
+            const wrap = document.createElement('div');
+            wrap.className = 'marker-wrap';
+            wrap.innerHTML = svg;
+            const label = document.createElement('div');
+            label.className = 'marker-label';
+            label.innerHTML = buildLabelHTML(s, opt, id);
+            wrap.appendChild(label);
+            block.appendChild(wrap);
+        });
+        container.appendChild(block);
+    }
+    container.classList.remove('preview-visible');
+    togglePreviewBtn.textContent = 'Vorschau am Ende der Seite';
+
+    roundActive = true;
+    finishRoundBtn.disabled = false;
+    awaitingFirstVoteOfNewRound = false;
+    document.getElementById('scanInfo').textContent =
+        `${count} Schüler*innen erzeugt. Bereit für die erste Runde.`;
+    setStatus(`${count} Schüler*innen mit je 4 Markern erzeugt.`);
+
+    displayedTotals = { A:0, B:0, C:0, D:0 };
+    displayedLabel = 'Runde 1 (laufend)';
+    displayedCorrect = '';
+
+    updateRoundList();
+    updateLeaderboard();
+    renderChart();
+}
+
+/* ================= Vorschau ein/aus ================= */
+function togglePreview(){
+    const el = document.getElementById('markers');
+    const visible = el.classList.toggle('preview-visible');
+    togglePreviewBtn.textContent = visible ? 'Vorschau ausblenden' : 'Vorschau am Ende der Seite';
+}
+
+/* ================= Drucken über verstecktes iframe (bleibt auf der Seite) ================= */
+function printHTMLInIframe(html){
+    const old = document.getElementById('printFrame');
+    if(old) old.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'printFrame';
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    function triggerPrint(){
+        try{
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+        }catch(e){ console.error(e); }
+    }
+    setTimeout(triggerPrint, 250);
+
+    const cleanup = () => { const f = document.getElementById('printFrame'); if(f) f.remove(); };
+    try{ iframe.contentWindow.onafterprint = cleanup; }catch(e){}
+    setTimeout(cleanup, 30000);
+}
+
+/* ================= Druck: A4, 2x2-Raster pro Schüler ================= */
+function buildStudentBlocksHtml(){
+    let html = '';
+    for(let s=1; s<=groupSize; s++){
+        html += `<div class="student-block"><h3>Schüler/in ${s}</h3>`;
+        OPTIONS.forEach((opt, idx) => {
+            const id = markerIdFor(s, idx);
+            const svg = dictionary.generateSVG(id);
+            html += `<div class="marker-wrap">${svg}<div class="marker-label">`+
+                    `<span class="label-small">S${s} – </span>`+
+                    `<span class="label-strong">Antwort ${opt}</span>`+
+                    `<span class="label-small"> (ID ${id})</span></div></div>`;
+        });
+        html += `</div>`;
+    }
+    return html;
+}
+
+function printStandardA4(){
+    if(groupSize <= 0){ alert('Bitte zuerst Marker erzeugen.'); return; }
+    const blocks = buildStudentBlocksHtml();
+    const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Marker Druck</title><style>
+        *{box-sizing:border-box} body{font-family:Arial;margin:0;padding:0}
+        @page{size:A4;margin:12mm}
+        .student-block{page-break-after:always;width:186mm;height:273mm;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:22mm 1fr 1fr;gap:6mm;overflow:hidden}
+        .student-block:last-child{page-break-after:auto}
+        .student-block h3{grid-column:1/-1;text-align:center;font-size:20pt;margin:0;display:flex;align-items:center;justify-content:center;color:#0f8b8d}
+        .marker-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+        .marker-wrap svg{width:auto;height:auto;max-width:95%;max-height:78%}
+        .marker-label{margin-top:2mm;text-align:center;color:#0f8b8d}
+        .marker-label .label-small{font-size:9pt;font-weight:normal}
+        .marker-label .label-strong{font-size:13pt;font-weight:bold}
+    </style></head><body>${blocks}</body></html>`;
+    printHTMLInIframe(html);
+}
+
+/* ================= Druck: großer Marker, 4 Seiten pro Schüler ================= */
+function buildBigMarkerPagesHtml(){
+    let html = '';
+    for(let s=1; s<=groupSize; s++){
+        OPTIONS.forEach((opt, idx) => {
+            const id = markerIdFor(s, idx);
+            const svg = dictionary.generateSVG(id);
+            html += `<div class="page"><h2>Schüler/in ${s} – Antwort ${opt}</h2>`+
+                    `<div class="big-marker-wrap">${svg}</div></div>`;
+        });
+    }
+    return html;
+}
+
+function printBigMarkers(){
+    if(groupSize <= 0){ alert('Bitte zuerst Marker erzeugen.'); return; }
+    const pages = buildBigMarkerPagesHtml();
+    const html = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Große Marker</title><style>
+        *{box-sizing:border-box} body{font-family:Arial;margin:0;padding:0}
+        @page{size:A4;margin:12mm}
+        .page{page-break-after:always;width:186mm;height:273mm;margin:0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center}
+        .page:last-child{page-break-after:auto}
+        .page h2{font-size:16pt;margin:0 0 6mm;color:#0f8b8d;text-align:center}
+        .big-marker-wrap svg{width:180mm;height:180mm;max-width:100%;max-height:220mm}
+    </style></head><body>${pages}</body></html>`;
+    printHTMLInIframe(html);
+}
+
+/* ================= Kamera & Scan ================= */
+function startCamera(){
+    if(!roundActive){ alert('Bitte zuerst Marker erzeugen.'); return; }
+    navigator.mediaDevices.getUserMedia({ video:true, audio:false })
+        .then(stream => {
+            video.srcObject = stream;
+            video.play();
+            streaming = true;
+            startScanBtn.disabled = true;
+            stopScanBtn.disabled = false;
+            setStatus('Scan läuft – Marker in die Kamera halten …');
+            tick();
+        })
+        .catch(err => {
+            console.error(err);
+            setStatus('Kamera-Fehler. Läuft die Seite über https:// oder http://localhost?', true);
+        });
+}
+
+function stopCamera(){
+    streaming = false;
+    if(rafId) cancelAnimationFrame(rafId);
+    const stream = video.srcObject;
+    if(stream) stream.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+    overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
+    startScanBtn.disabled = false;
+    stopScanBtn.disabled = true;
+    setStatus('Scan gestoppt.');
+}
+
+function tick(){
+    if(!streaming) return;
+    rafId = requestAnimationFrame(tick);
+    if(video.readyState !== video.HAVE_ENOUGH_DATA) return;
+
+    workCtx.drawImage(video, 0, 0, workCanvas.width, workCanvas.height);
+    const imageData = workCtx.getImageData(0, 0, workCanvas.width, workCanvas.height);
+    const markers = detector.detect(imageData);
+
+    overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
+    let changed = false;
+
+    markers.forEach(marker => {
+        const studentId = Math.floor(marker.id / 10);
+        const optIdx = marker.id % 10;
+        const opt = OPTIONS[optIdx];
+        if(current[studentId] && opt){
+            if(current[studentId].answer !== opt || !current[studentId].participated) changed = true;
+            current[studentId].answer = opt;
+            current[studentId].participated = true;
+        }
+        drawMarkerBox(marker, `S${studentId}-${opt}`);
+    });
+
+    if(changed){
+        if(awaitingFirstVoteOfNewRound){
+            awaitingFirstVoteOfNewRound = false;
+            displayedLabel = `Runde ${history.length + 1} (laufend)`;
+            displayedCorrect = '';
+        }
+        displayedTotals = calcTotals(current);
+        renderChart();
+    }
+
+    const now = performance.now();
+    if(changed || now - lastUIUpdate > 500){
+        lastUIUpdate = now;
+        updateRoundList();
+    }
+}
+
+function drawMarkerBox(marker, label){
+    const c = marker.corners;
+    overlayCtx.strokeStyle = '#17a2b8';
+    overlayCtx.lineWidth = 2;
+    overlayCtx.beginPath();
+    overlayCtx.moveTo(c[0].x, c[0].y);
+    for(let j=1; j<c.length; j++) overlayCtx.lineTo(c[j].x, c[j].y);
+    overlayCtx.closePath();
+    overlayCtx.stroke();
+    overlayCtx.fillStyle = '#0f8b8d';
+    overlayCtx.font = '14px sans-serif';
+    overlayCtx.fillText(label, c[0].x, c[0].y - 5);
+}
+
+/* ================= Runde beenden ================= */
+function finishRound(){
+    if(!roundActive) return;
+
+    const correctAnswer = correctAnswerSelect.value;
+    const totals = calcTotals(current);
+
+    const snapshot = {};
+    let correctCount = 0;
+    for(let s=1; s<=groupSize; s++){
+        const rec = current[s] || { answer:null, participated:false };
+        const isCorrect = correctAnswer !== '' && rec.participated && rec.answer === correctAnswer;
+        const pointsThisRound = isCorrect ? 1 : 0;
+        if(isCorrect){ studentPoints[s] = (studentPoints[s] || 0) + 1; correctCount++; }
+        snapshot[s] = {
+            answer: rec.answer,
+            participated: rec.participated,
+            correct: correctAnswer === '' ? null : isCorrect,
+            points: pointsThisRound
+        };
+    }
+
+    history.push({ totals, correctAnswer, snapshot });
+
+    displayedTotals = totals;
+    displayedLabel = `Runde ${history.length} (abgeschlossen)`;
+    displayedCorrect = correctAnswer;
+    awaitingFirstVoteOfNewRound = true;
+
+    for(let s=1; s<=groupSize; s++) current[s] = { answer:null, participated:false };
+    correctAnswerSelect.value = '';
+
+    document.getElementById('scanInfo').textContent =
+        `Runde ${history.length} gespeichert${correctAnswer ? ` (richtige Antwort: ${correctAnswer})` : ''}. Bereit für die nächste Runde (Kamera bleibt aktiv).`;
+    setStatus(`Runde ${history.length} beendet.`);
+
+    updateRoundList();
+    updateLeaderboard();
+    renderChart();
+
+    // Konfetti + Prozent-Banner nur bei gewerteter Runde mit mindestens einer richtigen Antwort
+    if(correctAnswer !== '' && correctCount > 0 && groupSize > 0){
+        const pct = correctCount / groupSize; // 0..1, bezogen auf gesamte Gruppe
+        fireConfetti(pct);
+        showConfettiBanner(pct);
+    }
+}
+
+/* ================= Gruppe zurücksetzen ================= */
+function resetGroup(){
+    if(!confirm('Gruppe, alle Runden, Punkte und Marker vollständig löschen?')) return;
+    stopCamera();
+    groupSize = 0;
+    history = [];
+    current = {};
+    studentPoints = {};
+    roundActive = false;
+    finishRoundBtn.disabled = true;
+    correctAnswerSelect.value = '';
+    awaitingFirstVoteOfNewRound = false;
+
+    document.getElementById('markers').innerHTML = '';
+    document.getElementById('roundList').textContent = 'Noch keine Umfrage durchgeführt.';
+    document.getElementById('leaderboard').textContent = 'Noch keine Punkte vergeben.';
+    document.getElementById('scanInfo').textContent = 'Bitte zuerst Marker erzeugen.';
+    displayedTotals = { A:0, B:0, C:0, D:0 };
+    displayedLabel = 'Noch keine Runde';
+    displayedCorrect = '';
+    if(chart){ chart.destroy(); chart = null; }
+    setStatus('Gruppe vollständig zurückgesetzt.');
+}
+
+/* ================= Auswertung UI ================= */
+function calcTotals(resultsObj){
+    const totals = { A:0, B:0, C:0, D:0, participants:0 };
+    Object.values(resultsObj).forEach(r => {
+        if(r.participated && r.answer){ totals[r.answer]++; totals.participants++; }
+    });
+    return totals;
+}
+
+function updateRoundList(){
+    const list = document.getElementById('roundList');
+    list.innerHTML = '';
+
+    history.forEach((r, idx) => {
+        const div = document.createElement('div');
+        div.className = 'round-item';
+        const correctTxt = r.correctAnswer ? ` — richtig war: <strong>${r.correctAnswer}</strong>` : '';
+        div.innerHTML = `<strong>Runde ${idx+1}</strong> — Teilnehmer: ${r.totals.participants}/${groupSize} — A:${r.totals.A} B:${r.totals.B} C:${r.totals.C} D:${r.totals.D}${correctTxt}`;
+        list.appendChild(div);
+    });
+
+    if(roundActive){
+        const t = calcTotals(current);
+        const div = document.createElement('div');
+        div.className = 'round-item current';
+        div.innerHTML = `<strong>Laufende Runde ${history.length+1}</strong> — Teilnehmer: ${t.participants}/${groupSize} — A:${t.A} B:${t.B} C:${t.C} D:${t.D}`;
+        list.appendChild(div);
+    }
+
+    if(history.length === 0 && !roundActive){
+        list.textContent = 'Noch keine Runde durchgeführt.';
+    }
+}
+
+function updateLeaderboard(){
+    const el = document.getElementById('leaderboard');
+    if(groupSize === 0){ el.textContent = 'Noch keine Punkte vergeben.'; return; }
+
+    const entries = Object.entries(studentPoints).map(([s, p]) => ({ student: parseInt(s,10), points: p }));
+    entries.sort((a,b) => b.points - a.points);
+
+    const maxPoints = entries.length ? entries[0].points : 0;
+    el.innerHTML = '';
+
+    if(maxPoints === 0){
+        el.innerHTML = '<div class="small">Noch keine richtige Antwort gewertet.</div>';
+        return;
+    }
+
+    entries.forEach(e => {
+        const div = document.createElement('div');
+        const isLeader = e.points === maxPoints;
+        div.className = 'lb-row' + (isLeader ? ' leader' : '');
+        div.innerHTML = `<span>${isLeader ? '🏆 ' : ''}Schüler/in ${e.student}</span><span class="lb-points">${e.points} Punkt${e.points===1?'':'e'}</span>`;
+        el.appendChild(div);
+    });
+}
+
+function renderChart(){
+    const ctx = document.getElementById('resultChart').getContext('2d');
+    const t = displayedTotals;
+    const colors = OPTIONS.map(opt =>
+        displayedCorrect && opt === displayedCorrect ? '#2ecc71' : '#17a2b8'
+    );
+
+    if(chart) chart.destroy();
+    chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['A','B','C','D'],
+            datasets: [{
+                label: 'Anzahl Stimmen',
+                data: [t.A, t.B, t.C, t.D],
+                backgroundColor: colors
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { title: { display:true, text: displayedLabel } },
+            scales: { y: { beginAtZero:true, precision:0 } }
+        }
+    });
+
+    const note = document.getElementById('chartNote');
+    note.innerHTML = displayedCorrect ? `Richtige Antwort: <strong>${displayedCorrect}</strong>` : '';
+}
+
+/* ================= CSV-Export ================= */
+function exportCsv(){
+    if(groupSize <= 0){ alert('Keine Daten vorhanden.'); return; }
+
+    let rows = [['Runde','Schüler','Antwort','Richtige Antwort','Punkte diese Runde']];
+
+    history.forEach((r, idx) => {
+        for(let s=1; s<=groupSize; s++){
+            const rec = r.snapshot[s] || { answer:'', points:0 };
+            rows.push([
+                idx+1,
+                `S${s}`,
+                rec.answer || '(keine)',
+                r.correctAnswer || '(nicht gewertet)',
+                rec.points
+            ]);
+        }
+    });
+
+    if(roundActive){
+        for(let s=1; s<=groupSize; s++){
+            const rec = current[s] || { answer:'' };
+            rows.push([history.length+1, `S${s}`, rec.answer || '(keine)', '(läuft noch)', 0]);
+        }
+    }
+
+    rows.push([]);
+    rows.push(['Gesamtpunktestand']);
+    rows.push(['Schüler','Gesamtpunkte','Gewinner']);
+
+    const entries = Object.entries(studentPoints).map(([s,p]) => ({ student: parseInt(s,10), points: p }));
+    entries.sort((a,b) => b.points - a.points);
+    const maxPoints = entries.length ? entries[0].points : 0;
+
+    entries.forEach(e => {
+        rows.push([`S${e.student}`, e.points, (e.points === maxPoints && maxPoints > 0) ? 'Ja' : '']);
+    });
+
+    const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'acuo_runden_punkte.csv';
+    document.body.appendChild(a); a.click();
+    URL.revokeObjectURL(url); a.remove();
+}
+
+/* ================= Konfetti-Prozent-Banner ================= */
+let bannerTimeoutShow = null;
+let bannerTimeoutHide = null;
+
+function showConfettiBanner(pct){
+    const banner = document.getElementById('confettiBanner');
+    const percentValue = Math.round(pct * 100);
+    banner.textContent = `🎉 ${percentValue} % richtig!`;
+
+    // Falls bereits eine Animation läuft, vorherige Timer abbrechen
+    if(bannerTimeoutShow) clearTimeout(bannerTimeoutShow);
+    if(bannerTimeoutHide) clearTimeout(bannerTimeoutHide);
+    banner.classList.remove('show');
+
+    // kurzer Reflow-Trick, damit die Einblend-Transition sauber neu startet
+    bannerTimeoutShow = setTimeout(() => {
+        banner.classList.add('show');
+    }, 20);
+
+    // Ausblenden synchron zur Konfetti-Dauer (~3.5s Sichtzeit)
+    bannerTimeoutHide = setTimeout(() => {
+        banner.classList.remove('show');
+    }, 3500);
+}
+
+/* ================= Konfetti-Spielerei ================= */
+function fireConfetti(intensity){
+    // intensity 0..1 -> Anzahl Teilchen zwischen ~30 und ~300
+    const count = Math.round(30 + Math.min(1, intensity) * 270);
+
+    const canvas = document.createElement('canvas');
+    canvas.style.position = 'fixed';
+    canvas.style.top = '0';
+    canvas.style.left = '0';
+    canvas.style.pointerEvents = 'none';
+    canvas.style.zIndex = '99999';
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    document.body.appendChild(canvas);
+
+    const ctx = canvas.getContext('2d');
+    const colors = ['#17a2b8','#0f8b8d','#e6b800','#e07a5f','#2ecc71','#8e44ad'];
+    const pieces = [];
+    for(let i=0; i<count; i++){
+        pieces.push({
+            x: Math.random() * canvas.width,
+            y: -20 - Math.random() * canvas.height * 0.4,
+            w: 6 + Math.random() * 6,
+            h: 8 + Math.random() * 8,
+            color: colors[Math.floor(Math.random() * colors.length)],
+            vy: 2 + Math.random() * 3,
+            vx: -1.2 + Math.random() * 2.4,
+            rotation: Math.random() * 360,
+            vr: -6 + Math.random() * 12
+        });
+    }
+
+    let frame = 0;
+    const maxFrames = 220; // ca. 3-4 Sekunden
+
+    function draw(){
+        frame++;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+            p.x += p.vx; p.y += p.vy; p.rotation += p.vr;
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rotation * Math.PI / 180);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.w/2, -p.h/2, p.w, p.h);
+            ctx.restore();
+        });
+        if(frame < maxFrames){
+            requestAnimationFrame(draw);
+        }else{
+            canvas.remove();
+        }
+    }
+    draw();
+}
+
+/* initiales Rendering */
+renderChart();
+</script>
+</body>
+</html>
