@@ -8,6 +8,10 @@
 <script src="aruco.js"></script>
 <script src="chart.umd.min.js"></script>
 
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
 <style>
     :root{ --turquoise-dark:#0f8b8d; --turquoise:#17a2b8; --bg:#eaf9f9; --card:#fff; --gold:#e6b800; }
     *{box-sizing:border-box}
@@ -20,24 +24,27 @@
     button:disabled{background:#b7c4c6;cursor:not-allowed}
     button.secondary{background:#fff;color:var(--turquoise-dark);border:1px solid var(--turquoise)}
     button.secondary:hover:not(:disabled){background:#e6fbfb}
+    button.secondary.active{background:var(--turquoise-dark);color:#fff}
     button.danger{background:#e07a5f}
     button.danger:hover:not(:disabled){background:#c65f47}
-    input[type=number],select{padding:6px;border-radius:6px;border:1px solid #b2ebf2;font-size:0.95em}
+    input[type=number],input[type=file],select{padding:6px;border-radius:6px;border:1px solid #b2ebf2;font-size:0.95em}
     input[type=number]{width:70px}
     select{width:auto}
     label{margin-right:4px}
+    code{background:#eefcfc;padding:2px 5px;border-radius:4px}
 
     /* Header */
     .header-bar{position:relative;display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px}
     .header-text{flex:1}
-    .subtitle{font-size:0.78em;color:#04444a;font-weight:normal;margin-top:2px}
+    .subtitle{font-size:0.78em;color:#567;font-weight:normal;margin-top:2px}
     .icon-btn{background:#fff;color:var(--turquoise-dark);border:1px solid var(--turquoise);border-radius:8px;width:42px;height:42px;font-size:1.4em;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
     .icon-btn:hover{background:#e6fbfb}
 
     /* Layout: Live-Scan links, Diagramm rechts */
     .row { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; }
     .col { flex:1 1 300px; min-width:260px; }
-    #videoWrapper{position:relative;width:640px;height:480px;border-radius:10px;overflow:hidden;max-width:100%}
+    #videoWrapper{position:relative;width:640px;height:480px;border-radius:10px;overflow:hidden;max-width:100%;transition:transform 0.2s}
+    #videoWrapper.mirrored{transform:scaleX(-1)}
     #video,#overlay{position:absolute;left:0;top:0;width:100%;height:100%}
     #chartContainer{width:420px;max-width:100%}
 
@@ -72,6 +79,19 @@
         text-align:center; white-space:nowrap;
     }
     #confettiBanner.show{ opacity:1; transform:translate(-50%,0); }
+
+    /* Kahoot-Style Quiz */
+    .quiz-question-box{background:#fbfffe;border:1px solid #b2ebf2;border-radius:12px;padding:20px;text-align:center;margin-bottom:12px}
+    .quiz-progress{font-size:0.85em;color:#567;margin-bottom:6px}
+    .quiz-question-text{font-size:1.5em;font-weight:bold;color:#234;margin-bottom:16px}
+    .quiz-options-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .quiz-opt{border-radius:10px;padding:16px;color:#fff;font-size:1.05em;font-weight:bold;display:flex;align-items:center;gap:10px;min-height:56px;transition:box-shadow 0.3s}
+    .quiz-opt.optA{background:#e21b3c}
+    .quiz-opt.optB{background:#1368ce}
+    .quiz-opt.optC{background:#d89e00}
+    .quiz-opt.optD{background:#26890c}
+    .quiz-opt.correct-answer{box-shadow:0 0 0 4px #2ecc71 inset, 0 0 14px 4px rgba(46,204,113,0.7)}
+    .quiz-answer-note{margin-top:12px;font-size:1em;color:var(--turquoise-dark);font-weight:bold}
 </style>
 </head>
 <body>
@@ -79,7 +99,7 @@
 <div class="header-bar">
     <div class="header-text">
         <h2 id="printTitle">Umfrage und Quiz - Tool</h2>
-        <div class="subtitle" style="margin-left: 3cm;">... von DR mit freundlicher Unterstützung von KR und KI</div>
+        <div class="subtitle">... von Vera Drews mit freundlicher Unterstützung von KR und KI</div>
     </div>
     <button id="fullscreenBtn" class="icon-btn" title="Vollbild an/aus" aria-label="Vollbild an/aus">⛶</button>
 </div>
@@ -98,15 +118,27 @@
         <button id="togglePreviewBtn" class="secondary">Vorschau am Ende der Seite</button>
     </div>
 
-    <h3 style="margin-top:16px">2. Umfrage(n) durchführen</h3>
-<div style="margin-bottom:8px">
-    <label for="cameraSelect">Kamera:</label>
-    <select id="cameraSelect"><option value="">Standard (Rückkamera)</option></select>
-    <button id="startScanBtn">Scan starten</button>
-    <button id="stopScanBtn" disabled>Scan stoppen</button>
+    <h3 style="margin-top:16px">2. Umfrage(n) / Quiz durchführen</h3>
+    <div style="margin-bottom:8px">
+        <label for="cameraSelect">Kamera:</label>
+        <select id="cameraSelect"><option value="">Standard</option></select>
+        <button id="startScanBtn">Scan starten</button>
+        <button id="stopScanBtn" disabled>Scan stoppen</button>
+        <button id="mirrorBtn" class="secondary">Als Spiegelbild anzeigen</button>
+    </div>
+    <div style="margin-bottom:8px">
+        <button id="toggleLiveResultsBtn" class="secondary">Ergebnis live anzeigen</button>
+        <button id="toggleRevoteBtn" class="secondary">Umentscheiden erlauben</button>
+    </div>
+    <p class="small" style="margin:0 0 8px">
+        Standard: Ergebnis erscheint erst nach „Antworten auswerten“ / „Runde beenden“, und einmal erkannte Antworten sind pro Runde fixiert.
+    </p>
+    <div id="scanInfo" class="small" style="margin-top:6px">Bitte zuerst Marker erzeugen.</div>
 </div>
 
-    <div style="margin-bottom:8px">
+<div class="card" id="quizCard">
+<h3>3. Umfragerunde oder Quizfragen - korrekte Antwort eingeben oder ein fertiges Quiz aus einer CSV-Datei laden</h3>
+    <div id="manualRoundControls" style="margin-bottom:8px">
         <label for="correctAnswerSelect">Richtige Antwort dieser Runde:</label>
         <select id="correctAnswerSelect">
             <option value="">– (nicht werten)</option>
@@ -117,7 +149,41 @@
         </select>
         <button id="finishRoundBtn" disabled>Runde beenden</button>
     </div>
-    <div id="scanInfo" class="small" style="margin-top:6px">Bitte zuerst Marker erzeugen.</div>
+    <p class="small">CSV-Format (Komma oder Semikolon, 1. Zeile = Kopfzeile):<br>
+        <code>Frage,AntwortA,AntwortB,AntwortC,AntwortD,Richtig</code> — Spalte „Richtig" mit A, B, C oder D.<br>
+        Formeln können im LaTeX-Stil eingegeben werden, z. B. <code>$x^2$</code> (inline) oder <code>$$a^2+b^2=c^2$$</code> (groß/zentriert). Felder mit Kommas bitte in Anführungszeichen setzen.
+    </p>
+    <div style="margin-bottom:8px">
+        <input type="file" id="csvFileInput" accept=".csv,text/csv">
+    </div>
+    <div id="quizStatusText" class="small" style="margin-bottom:10px">Noch keine Fragen geladen.</div>
+
+    <div style="margin-bottom:12px">
+        <button id="quizStartBtn" disabled>Quiz starten</button>
+        <button id="quizEndBtn" class="danger" disabled>Quiz beenden</button>
+    </div>
+</div>
+    <div id="quizDisplay" style="display:none">
+        <div class="quiz-question-box">
+            <div id="quizProgress" class="quiz-progress"></div>
+            <div id="quizQuestionText" class="quiz-question-text"></div>
+            <div class="quiz-options-grid">
+                <div class="quiz-opt optA" id="quizOptA"><span>A – <span class="quiz-opt-text"></span></span></div>
+                <div class="quiz-opt optB" id="quizOptB"><span>B – <span class="quiz-opt-text"></span></span></div>
+                <div class="quiz-opt optC" id="quizOptC"><span>C – <span class="quiz-opt-text"></span></span></div>
+                <div class="quiz-opt optD" id="quizOptD"><span>D – <span class="quiz-opt-text"></span></span></div>
+            </div>
+            <div id="quizAnswerNote" class="quiz-answer-note"></div>
+        </div>
+        <div id="quizRoundControls">
+            <button id="quizEvaluateBtn">Antworten auswerten</button>
+            <button id="quizNextBtn" class="secondary" disabled>Nächste Frage</button>
+        </div>
+    </div>
+
+    <div id="quizFinishedPanel" class="small" style="display:none; margin-top:10px; font-weight:bold; color:var(--turquoise-dark)">
+        🏁 Quiz beendet! Den Endstand findest du im Punktestand unten.
+    </div>
 </div>
 
 <div class="row">
@@ -165,6 +231,10 @@ function setStatus(msg, error=false){
     el.style.color = error ? '#c0392b' : '';
 }
 
+function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
 /* ================= Konfiguration & Zustand ================= */
 const OPTIONS = ['A','B','C','D'];
 let dictionary=null, detector=null;
@@ -182,6 +252,17 @@ let displayedLabel = 'Noch keine Runde';
 let displayedCorrect = '';
 let awaitingFirstVoteOfNewRound = false;
 
+/* Anzeige-/Verhaltens-Einstellungen */
+let mirrored = false;
+let liveResultsEnabled = false;
+let allowRevote = false;
+
+/* Quiz-Modus */
+let quizQuestions = [];
+let quizActive = false;
+let quizIndex = -1;
+let quizRoundEvaluated = false;
+
 /* ================= Init AR-Bibliothek ================= */
 try{
     dictionary = new AR.Dictionary('ARUCO');
@@ -194,6 +275,7 @@ try{
 
 /* ================= DOM-Referenzen & Events ================= */
 const video = document.getElementById('video');
+const videoWrapper = document.getElementById('videoWrapper');
 const overlay = document.getElementById('overlay');
 const overlayCtx = overlay.getContext('2d');
 const workCanvas = document.getElementById('workCanvas');
@@ -210,6 +292,16 @@ const resetGroupBtn = document.getElementById('resetGroupBtn');
 const exportCsvBtn = document.getElementById('exportCsvBtn');
 const correctAnswerSelect = document.getElementById('correctAnswerSelect');
 const fullscreenBtn = document.getElementById('fullscreenBtn');
+const cameraSelect = document.getElementById('cameraSelect');
+const mirrorBtn = document.getElementById('mirrorBtn');
+const toggleLiveResultsBtn = document.getElementById('toggleLiveResultsBtn');
+const toggleRevoteBtn = document.getElementById('toggleRevoteBtn');
+
+const csvFileInput = document.getElementById('csvFileInput');
+const quizStartBtn = document.getElementById('quizStartBtn');
+const quizEndBtn = document.getElementById('quizEndBtn');
+const quizEvaluateBtn = document.getElementById('quizEvaluateBtn');
+const quizNextBtn = document.getElementById('quizNextBtn');
 
 generateBtn.addEventListener('click', generateMarkers);
 printBtn.addEventListener('click', printStandardA4);
@@ -217,10 +309,45 @@ printBigBtn.addEventListener('click', printBigMarkers);
 togglePreviewBtn.addEventListener('click', togglePreview);
 startScanBtn.addEventListener('click', startCamera);
 stopScanBtn.addEventListener('click', stopCamera);
-finishRoundBtn.addEventListener('click', finishRound);
+finishRoundBtn.addEventListener('click', () => evaluateRound(correctAnswerSelect.value, null));
 resetGroupBtn.addEventListener('click', resetGroup);
 exportCsvBtn.addEventListener('click', exportCsv);
 fullscreenBtn.addEventListener('click', toggleFullscreen);
+cameraSelect.addEventListener('change', () => { if(streaming){ stopCamera(); startCamera(); } });
+
+mirrorBtn.addEventListener('click', () => {
+    mirrored = !mirrored;
+    videoWrapper.classList.toggle('mirrored', mirrored);
+    mirrorBtn.textContent = mirrored ? 'Spiegelung ausschalten' : 'Als Spiegelbild anzeigen';
+    mirrorBtn.classList.toggle('active', mirrored);
+});
+
+toggleLiveResultsBtn.addEventListener('click', () => {
+    liveResultsEnabled = !liveResultsEnabled;
+    toggleLiveResultsBtn.textContent = liveResultsEnabled
+        ? 'Ergebnis erst nach Auswertung anzeigen'
+        : 'Ergebnis live anzeigen';
+    toggleLiveResultsBtn.classList.toggle('active', liveResultsEnabled);
+    if(liveResultsEnabled && roundActive){
+        displayedTotals = calcTotals(current);
+        renderChart();
+    }
+    updateRoundList();
+});
+
+toggleRevoteBtn.addEventListener('click', () => {
+    allowRevote = !allowRevote;
+    toggleRevoteBtn.textContent = allowRevote
+        ? 'Umentscheiden sperren (Standard)'
+        : 'Umentscheiden erlauben';
+    toggleRevoteBtn.classList.toggle('active', allowRevote);
+});
+
+csvFileInput.addEventListener('change', handleCsvFile);
+quizStartBtn.addEventListener('click', startQuiz);
+quizEndBtn.addEventListener('click', endQuizManually);
+quizEvaluateBtn.addEventListener('click', evaluateQuizRound);
+quizNextBtn.addEventListener('click', nextQuizQuestion);
 
 /* ================= Vollbild ================= */
 function toggleFullscreen(){
@@ -400,19 +527,12 @@ function printBigMarkers(){
 }
 
 /* ================= Kamera & Scan ================= */
-const cameraSelect = document.getElementById('cameraSelect');
-let currentStream = null;
-
-cameraSelect.addEventListener('change', () => {
-    if(streaming){ stopCamera(); startCamera(); }
-});
-
 async function populateCameraList(){
     try{
         const devices = await navigator.mediaDevices.enumerateDevices();
         const cams = devices.filter(d => d.kind === 'videoinput');
         const previous = cameraSelect.value;
-        cameraSelect.innerHTML = '<option value="">Standard (Rückkamera)</option>';
+        cameraSelect.innerHTML = '<option value="">Standard</option>';
         cams.forEach((cam, idx) => {
             const opt = document.createElement('option');
             opt.value = cam.deviceId;
@@ -430,7 +550,6 @@ function buildVideoConstraints(){
 }
 
 function handleStreamSuccess(stream){
-    currentStream = stream;
     video.srcObject = stream;
     video.play();
     streaming = true;
@@ -462,7 +581,6 @@ function stopCamera(){
     const stream = video.srcObject;
     if(stream) stream.getTracks().forEach(t => t.stop());
     video.srcObject = null;
-    currentStream = null;
     overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
     startScanBtn.disabled = false;
     stopScanBtn.disabled = true;
@@ -485,22 +603,34 @@ function tick(){
         const studentId = Math.floor(marker.id / 10);
         const optIdx = marker.id % 10;
         const opt = OPTIONS[optIdx];
+
         if(current[studentId] && opt){
-            if(current[studentId].answer !== opt || !current[studentId].participated) changed = true;
-            current[studentId].answer = opt;
-            current[studentId].participated = true;
+            const isLocked = current[studentId].participated && !allowRevote;
+            if(!isLocked){
+                if(current[studentId].answer !== opt || !current[studentId].participated) changed = true;
+                current[studentId].answer = opt;
+                current[studentId].participated = true;
+            }
         }
-        drawMarkerBox(marker, `S${studentId}-${opt}`);
+
+        // Im Kamerabild wird nur die Schüler-Nummer angezeigt, nicht die gewählte Antwort
+        drawMarkerBox(marker, current[studentId] ? `S${studentId}` : '?');
     });
 
     if(changed){
         if(awaitingFirstVoteOfNewRound){
             awaitingFirstVoteOfNewRound = false;
-            displayedLabel = `Runde ${history.length + 1} (laufend)`;
+            const label = quizActive && quizIndex >= 0 && quizQuestions[quizIndex]
+                ? `Runde ${history.length + 1}: ${quizQuestions[quizIndex].text}`
+                : `Runde ${history.length + 1} (laufend)`;
+            displayedLabel = label;
             displayedCorrect = '';
+            displayedTotals = { A:0, B:0, C:0, D:0 };
         }
-        displayedTotals = calcTotals(current);
-        renderChart();
+        if(liveResultsEnabled){
+            displayedTotals = calcTotals(current);
+        }
+	renderChart();
     }
 
     const now = performance.now();
@@ -519,42 +649,54 @@ function drawMarkerBox(marker, label){
     for(let j=1; j<c.length; j++) overlayCtx.lineTo(c[j].x, c[j].y);
     overlayCtx.closePath();
     overlayCtx.stroke();
+
     overlayCtx.fillStyle = '#0f8b8d';
     overlayCtx.font = '14px sans-serif';
-    overlayCtx.fillText(label, c[0].x, c[0].y - 5);
+
+    if(mirrored){
+        // Text gegenläufig zeichnen, damit er nach der CSS-Spiegelung wieder lesbar ist
+        overlayCtx.save();
+        overlayCtx.translate(c[0].x, c[0].y - 5);
+        overlayCtx.scale(-1, 1);
+        overlayCtx.fillText(label, 0, 0);
+        overlayCtx.restore();
+    }else{
+        overlayCtx.fillText(label, c[0].x, c[0].y - 5);
+    }
 }
 
-/* ================= Runde beenden ================= */
-function finishRound(){
+/* ================= Zentrale Rundenauswertung (manuell + Quiz) ================= */
+function evaluateRound(correctAnswer, questionLabel){
     if(!roundActive) return;
 
-    const correctAnswer = correctAnswerSelect.value;
     const totals = calcTotals(current);
-
     const snapshot = {};
     let correctCount = 0;
+
     for(let s=1; s<=groupSize; s++){
         const rec = current[s] || { answer:null, participated:false };
-        const isCorrect = correctAnswer !== '' && rec.participated && rec.answer === correctAnswer;
+        const isCorrect = !!correctAnswer && rec.participated && rec.answer === correctAnswer;
         const pointsThisRound = isCorrect ? 1 : 0;
         if(isCorrect){ studentPoints[s] = (studentPoints[s] || 0) + 1; correctCount++; }
         snapshot[s] = {
             answer: rec.answer,
             participated: rec.participated,
-            correct: correctAnswer === '' ? null : isCorrect,
+            correct: correctAnswer ? isCorrect : null,
             points: pointsThisRound
         };
     }
 
-    history.push({ totals, correctAnswer, snapshot });
+    history.push({ totals, correctAnswer: correctAnswer || '', snapshot, questionText: questionLabel || null });
 
     displayedTotals = totals;
-    displayedLabel = `Runde ${history.length} (abgeschlossen)`;
-    displayedCorrect = correctAnswer;
+    displayedLabel = questionLabel
+        ? `Runde ${history.length}: ${questionLabel}`
+        : `Runde ${history.length} (abgeschlossen)`;
+    displayedCorrect = correctAnswer || '';
     awaitingFirstVoteOfNewRound = true;
 
     for(let s=1; s<=groupSize; s++) current[s] = { answer:null, participated:false };
-    correctAnswerSelect.value = '';
+    if(!quizActive) correctAnswerSelect.value = '';
 
     document.getElementById('scanInfo').textContent =
         `Runde ${history.length} gespeichert${correctAnswer ? ` (richtige Antwort: ${correctAnswer})` : ''}. Bereit für die nächste Runde (Kamera bleibt aktiv).`;
@@ -564,12 +706,13 @@ function finishRound(){
     updateLeaderboard();
     renderChart();
 
-    // Konfetti + Prozent-Banner nur bei gewerteter Runde mit mindestens einer richtigen Antwort
-    if(correctAnswer !== '' && correctCount > 0 && groupSize > 0){
-        const pct = correctCount / groupSize; // 0..1, bezogen auf gesamte Gruppe
+    if(correctAnswer && correctCount > 0 && groupSize > 0){
+        const pct = correctCount / groupSize;
         fireConfetti(pct);
         showConfettiBanner(pct);
     }
+
+    return correctCount;
 }
 
 /* ================= Gruppe zurücksetzen ================= */
@@ -584,6 +727,14 @@ function resetGroup(){
     finishRoundBtn.disabled = true;
     correctAnswerSelect.value = '';
     awaitingFirstVoteOfNewRound = false;
+
+    quizActive = false;
+    quizIndex = -1;
+    hideQuizDisplay();
+    document.getElementById('quizFinishedPanel').style.display = 'none';
+    document.getElementById('manualRoundControls').style.display = 'block';
+    quizStartBtn.disabled = quizQuestions.length === 0;
+    quizEndBtn.disabled = true;
 
     document.getElementById('markers').innerHTML = '';
     document.getElementById('roundList').textContent = 'Noch keine Umfrage durchgeführt.';
@@ -613,7 +764,8 @@ function updateRoundList(){
         const div = document.createElement('div');
         div.className = 'round-item';
         const correctTxt = r.correctAnswer ? ` — richtig war: <strong>${r.correctAnswer}</strong>` : '';
-        div.innerHTML = `<strong>Runde ${idx+1}</strong> — Teilnehmer: ${r.totals.participants}/${groupSize} — A:${r.totals.A} B:${r.totals.B} C:${r.totals.C} D:${r.totals.D}${correctTxt}`;
+        const questionTxt = r.questionText ? ` – <em>${escapeHtml(r.questionText)}</em>` : '';
+        div.innerHTML = `<strong>Runde ${idx+1}</strong>${questionTxt} — Teilnehmer: ${r.totals.participants}/${groupSize} — A:${r.totals.A} B:${r.totals.B} C:${r.totals.C} D:${r.totals.D}${correctTxt}`;
         list.appendChild(div);
     });
 
@@ -621,7 +773,12 @@ function updateRoundList(){
         const t = calcTotals(current);
         const div = document.createElement('div');
         div.className = 'round-item current';
-        div.innerHTML = `<strong>Laufende Runde ${history.length+1}</strong> — Teilnehmer: ${t.participants}/${groupSize} — A:${t.A} B:${t.B} C:${t.C} D:${t.D}`;
+        const currentQuestionTxt = (quizActive && quizIndex >= 0 && quizQuestions[quizIndex])
+            ? ` – <em>${escapeHtml(quizQuestions[quizIndex].text)}</em>` : '';
+        const breakdown = liveResultsEnabled
+            ? ` — A:${t.A} B:${t.B} C:${t.C} D:${t.D}`
+            : ` — <em>Ergebnis wird nach Auswertung angezeigt</em>`;
+        div.innerHTML = `<strong>Laufende Runde ${history.length+1}</strong>${currentQuestionTxt} — Teilnehmer: ${t.participants}/${groupSize}${breakdown}`;
         list.appendChild(div);
     }
 
@@ -680,20 +837,29 @@ function renderChart(){
     });
 
     const note = document.getElementById('chartNote');
-    note.innerHTML = displayedCorrect ? `Richtige Antwort: <strong>${displayedCorrect}</strong>` : '';
+    if(displayedCorrect){
+        note.innerHTML = `Richtige Antwort: <strong>${displayedCorrect}</strong>`;
+    }else if(roundActive && !liveResultsEnabled){
+        const liveParticipants = calcTotals(current).participants;
+        note.innerHTML = `Live-Ansicht deaktiviert – Ergebnis erscheint nach der Auswertung.<br>`+
+                          `Bereits abgestimmt: <strong>${liveParticipants} von ${groupSize}</strong>`;
+    }else{
+        note.innerHTML = '';
+    }
 }
 
-/* ================= CSV-Export ================= */
+/* ================= CSV-Export (Runden + Punkte) ================= */
 function exportCsv(){
     if(groupSize <= 0){ alert('Keine Daten vorhanden.'); return; }
 
-    let rows = [['Runde','Schüler','Antwort','Richtige Antwort','Punkte diese Runde']];
+    let rows = [['Runde','Frage','Schüler','Antwort','Richtige Antwort','Punkte diese Runde']];
 
     history.forEach((r, idx) => {
         for(let s=1; s<=groupSize; s++){
             const rec = r.snapshot[s] || { answer:'', points:0 };
             rows.push([
                 idx+1,
+                r.questionText || '',
                 `S${s}`,
                 rec.answer || '(keine)',
                 r.correctAnswer || '(nicht gewertet)',
@@ -703,9 +869,11 @@ function exportCsv(){
     });
 
     if(roundActive){
+        const currentQuestionText = (quizActive && quizIndex >= 0 && quizQuestions[quizIndex])
+            ? quizQuestions[quizIndex].text : '';
         for(let s=1; s<=groupSize; s++){
             const rec = current[s] || { answer:'' };
-            rows.push([history.length+1, `S${s}`, rec.answer || '(keine)', '(läuft noch)', 0]);
+            rows.push([history.length+1, currentQuestionText, `S${s}`, rec.answer || '(keine)', '(läuft noch)', 0]);
         }
     }
 
@@ -725,7 +893,7 @@ function exportCsv(){
     const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = 'acuo_runden_punkte.csv';
+    a.href = url; a.download = 'quiz_runden_punkte.csv';
     document.body.appendChild(a); a.click();
     URL.revokeObjectURL(url); a.remove();
 }
@@ -734,30 +902,23 @@ function exportCsv(){
 let bannerTimeoutShow = null;
 let bannerTimeoutHide = null;
 
-function showConfettiBanner(pct){
+function showBanner(text, duration=3500){
     const banner = document.getElementById('confettiBanner');
-    const percentValue = Math.round(pct * 100);
-    banner.textContent = `🎉 ${percentValue} % richtig!`;
-
-    // Falls bereits eine Animation läuft, vorherige Timer abbrechen
+    banner.textContent = text;
     if(bannerTimeoutShow) clearTimeout(bannerTimeoutShow);
     if(bannerTimeoutHide) clearTimeout(bannerTimeoutHide);
     banner.classList.remove('show');
+    bannerTimeoutShow = setTimeout(() => banner.classList.add('show'), 20);
+    bannerTimeoutHide = setTimeout(() => banner.classList.remove('show'), duration);
+}
 
-    // kurzer Reflow-Trick, damit die Einblend-Transition sauber neu startet
-    bannerTimeoutShow = setTimeout(() => {
-        banner.classList.add('show');
-    }, 20);
-
-    // Ausblenden synchron zur Konfetti-Dauer (~3.5s Sichtzeit)
-    bannerTimeoutHide = setTimeout(() => {
-        banner.classList.remove('show');
-    }, 3500);
+function showConfettiBanner(pct){
+    const percentValue = Math.round(pct * 100);
+    showBanner(`🎉 ${percentValue} % richtig!`);
 }
 
 /* ================= Konfetti-Spielerei ================= */
 function fireConfetti(intensity){
-    // intensity 0..1 -> Anzahl Teilchen zwischen ~30 und ~300
     const count = Math.round(30 + Math.min(1, intensity) * 270);
 
     const canvas = document.createElement('canvas');
@@ -788,7 +949,7 @@ function fireConfetti(intensity){
     }
 
     let frame = 0;
-    const maxFrames = 220; // ca. 3-4 Sekunden
+    const maxFrames = 220;
 
     function draw(){
         frame++;
@@ -809,6 +970,192 @@ function fireConfetti(intensity){
         }
     }
     draw();
+}
+
+/* ================= CSV-Kodierung (UTF-8 mit Windows-1252-Fallback) ================= */
+function decodeCsvArrayBuffer(buffer){
+    try{
+        // Strikt prüfen: ist es gültiges UTF-8?
+        return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    }catch(e){
+        console.warn('Kein gültiges UTF-8 erkannt – verwende Windows-1252 (Excel-Standard) als Fallback.');
+        return new TextDecoder('windows-1252').decode(buffer);
+    }
+}
+
+/* ================= CSV-Parser für Quizfragen ================= */
+function parseCsv(text){
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+
+    for(let i=0; i<text.length; i++){
+        const ch = text[i];
+        if(inQuotes){
+            if(ch === '"'){
+                if(text[i+1] === '"'){ field += '"'; i++; }
+                else inQuotes = false;
+            } else field += ch;
+        } else {
+            if(ch === '"') inQuotes = true;
+            else if(ch === ',' || ch === ';'){ row.push(field); field = ''; }
+            else if(ch === '\n'){ row.push(field); rows.push(row); row = []; field = ''; }
+            else if(ch === '\r'){ /* ignorieren */ }
+            else field += ch;
+        }
+    }
+    if(field.length > 0 || row.length > 0){ row.push(field); rows.push(row); }
+    return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+
+function handleCsvFile(e){
+    const file = e.target.files[0];
+    if(!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(ev){
+        try{
+            const text = decodeCsvArrayBuffer(ev.target.result);
+            const rows = parseCsv(text);
+            if(rows.length < 2){
+                alert('CSV enthält keine Fragen (mind. Kopfzeile + 1 Frage nötig).');
+                return;
+            }
+            const dataRows = rows.slice(1);
+            const parsed = [];
+            let skipped = 0;
+
+            dataRows.forEach(r => {
+                if(r.length < 6){ skipped++; return; }
+                const [frage, a, b, c, d, richtig] = r.map(s => (s || '').trim());
+                const correctLetter = richtig.toUpperCase();
+                if(!frage || !a || !b || !c || !d || !['A','B','C','D'].includes(correctLetter)){
+                    skipped++; return;
+                }
+                parsed.push({ text: frage, options: { A:a, B:b, C:c, D:d }, correct: correctLetter });
+            });
+
+            if(parsed.length === 0){
+                alert('Keine gültigen Fragen gefunden. Bitte Format prüfen:\nFrage,AntwortA,AntwortB,AntwortC,AntwortD,Richtig');
+                return;
+            }
+
+            quizQuestions = parsed;
+            quizIndex = -1;
+            quizActive = false;
+            quizRoundEvaluated = false;
+
+            document.getElementById('quizStatusText').textContent =
+                `${parsed.length} Frage(n) geladen${skipped ? ` (${skipped} Zeile(n) übersprungen)` : ''}.`;
+            quizStartBtn.disabled = false;
+            quizEndBtn.disabled = true;
+            hideQuizDisplay();
+            document.getElementById('quizFinishedPanel').style.display = 'none';
+        }catch(err){
+            console.error(err);
+            alert('CSV konnte nicht gelesen werden. Bitte Format prüfen.');
+        }
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+/* ================= Quiz-Ablauf ================= */
+function startQuiz(){
+    if(quizQuestions.length === 0){ alert('Bitte zuerst eine CSV-Datei mit Fragen laden.'); return; }
+    if(groupSize <= 0){ alert('Bitte zuerst unter „1. Gruppe einrichten" die Marker erzeugen.'); return; }
+
+    quizActive = true;
+    quizIndex = 0;
+    quizRoundEvaluated = false;
+
+    document.getElementById('manualRoundControls').style.display = 'none';
+    document.getElementById('quizFinishedPanel').style.display = 'none';
+    quizEndBtn.disabled = false;
+    quizStartBtn.disabled = true;
+
+    showCurrentQuizQuestion();
+    setStatus('Quiz gestartet.');
+}
+
+function showCurrentQuizQuestion(){
+    const q = quizQuestions[quizIndex];
+    document.getElementById('quizDisplay').style.display = 'block';
+    document.getElementById('quizProgress').textContent = `Frage ${quizIndex+1} von ${quizQuestions.length}`;
+    document.getElementById('quizQuestionText').textContent = q.text;
+
+    ['A','B','C','D'].forEach(opt => {
+        const el = document.getElementById('quizOpt'+opt);
+        el.querySelector('.quiz-opt-text').textContent = q.options[opt];
+        el.classList.remove('correct-answer');
+    });
+
+    quizEvaluateBtn.disabled = false;
+    quizNextBtn.disabled = true;
+    quizRoundEvaluated = false;
+    document.getElementById('quizAnswerNote').textContent = '';
+
+    // LaTeX-Formeln in Frage und Antworten rendern
+    if(window.renderMathInElement){
+        renderMathInElement(document.getElementById('quizDisplay'), {
+            delimiters: [
+                { left: '$$', right: '$$', display: true },
+                { left: '$', right: '$', display: false }
+            ]
+        });
+    }
+}
+
+function hideQuizDisplay(){
+    document.getElementById('quizDisplay').style.display = 'none';
+}
+
+function evaluateQuizRound(){
+    if(!quizActive || quizIndex < 0) return;
+    const q = quizQuestions[quizIndex];
+
+    evaluateRound(q.correct, q.text);
+
+    ['A','B','C','D'].forEach(opt => {
+        const el = document.getElementById('quizOpt'+opt);
+        el.classList.toggle('correct-answer', opt === q.correct);
+    });
+    document.getElementById('quizAnswerNote').innerHTML =
+        `Richtige Antwort: <strong>${q.correct} – ${escapeHtml(q.options[q.correct])}</strong>`;
+
+    quizRoundEvaluated = true;
+    quizEvaluateBtn.disabled = true;
+
+    const isLastQuestion = quizIndex >= quizQuestions.length - 1;
+    quizNextBtn.disabled = isLastQuestion;
+
+    if(isLastQuestion) finishQuiz();
+}
+
+function nextQuizQuestion(){
+    if(quizIndex < quizQuestions.length - 1){
+        quizIndex++;
+        showCurrentQuizQuestion();
+    }
+}
+
+function finishQuiz(){
+    document.getElementById('quizFinishedPanel').style.display = 'block';
+    quizEndBtn.disabled = false;
+    setStatus('Quiz beendet – Endstand siehe Punktestand.');
+    showBanner('🏁 Quiz beendet – Endstand siehe Punktestand!', 4500);
+}
+
+function endQuizManually(){
+    if(!confirm('Quiz beenden? Bereits vergebene Punkte bleiben erhalten.')) return;
+    quizActive = false;
+    quizIndex = -1;
+    hideQuizDisplay();
+    document.getElementById('quizFinishedPanel').style.display = 'none';
+    document.getElementById('manualRoundControls').style.display = 'block';
+    quizStartBtn.disabled = quizQuestions.length === 0;
+    quizEndBtn.disabled = true;
+    setStatus('Quiz beendet. Zurück im manuellen Umfrage-Modus.');
 }
 
 /* initiales Rendering */
